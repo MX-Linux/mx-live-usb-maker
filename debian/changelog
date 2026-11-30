@@ -1,3 +1,9 @@
+mx-live-usb-maker (26.11.1) mx; urgency=medium
+
+  * Fix USB creation when running the AppImage as a desktop user.
+
+ -- Adrian <adrian@mxlinux.org>  Mon, 30 Nov 2026 17:47:20 -0500
+
 mx-live-usb-maker (26.11) mx; urgency=medium
 
   * Offer an x86-64 AppImage on GitHub Releases that includes live-usb-maker.
