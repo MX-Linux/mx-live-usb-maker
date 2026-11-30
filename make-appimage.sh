@@ -83,9 +83,19 @@ for package in live-usb-maker cli-shell-utils; do
     dpkg-deb -x "$tools/${path##*/}" "$packages"
 done
 install -Dm755 "$packages/usr/bin/live-usb-maker" "$backend/bin/live-usb-maker"
+patch --batch --forward --fuzz=0 "$backend/bin/live-usb-maker" < "$repo/scripts/appimage-syslinux.patch"
 cp -R "$packages/usr/lib/cli-shell-utils" "$backend/"
 cp -R "$packages/usr/share/locale" "$backend/cli-shell-utils/"
-tar -czf "$work/backend.tar.gz" -C "$backend" bin cli-shell-utils
+
+# The backend puts its private cli-shell-utils/bin first on PATH.
+if [[ $(dpkg-query -W -f='${source:Version}' extlinux) != "$(dpkg-query -W -f='${source:Version}' syslinux-common)" ]]; then
+    echo "Install extlinux and syslinux-common from the same Syslinux version." >&2
+    exit 1
+fi
+install -m755 /usr/bin/extlinux "$backend/cli-shell-utils/bin/"
+install -Dm644 -t "$backend/syslinux" /usr/lib/syslinux/mbr/{mbr,altmbr,gptmbr}.bin \
+    /usr/lib/syslinux/modules/bios/*.c32
+tar -czf "$work/backend.tar.gz" -C "$backend" bin cli-shell-utils syslinux
 
 build=$work/build
 appdir=$work/AppDir
@@ -97,6 +107,9 @@ DESTDIR="$appdir" cmake --install "$build"
 share=$appdir/usr/share
 mkdir -p "$share/doc"
 cp -R "$packages/usr/share/doc/"{live-usb-maker,cli-shell-utils} "$share/doc/"
+for package in extlinux syslinux-common; do
+    install -Dm644 "/usr/share/doc/$package/copyright" "$share/doc/$package/copyright"
+done
 if ! "$appdir/usr/libexec/$app/helper" exec live-usb-maker --help > "$work/backend-help" ||
     ! grep -q -- '--data-first' "$work/backend-help"; then
     echo "The bundled live-usb-maker backend failed its help check." >&2

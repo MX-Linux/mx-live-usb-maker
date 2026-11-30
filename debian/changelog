@@ -1,3 +1,10 @@
+mx-live-usb-maker (26.11.2) mx; urgency=medium
+
+  * Include the BIOS bootloader in the AppImage so full-featured USB creation
+    works on systems without extlinux or the Syslinux boot files installed.
+
+ -- Adrian <adrian@mxlinux.org>  Mon, 30 Nov 2026 18:19:26 -0500
+
 mx-live-usb-maker (26.11.1) mx; urgency=medium
 
   * Fix USB creation when running the AppImage as a desktop user.

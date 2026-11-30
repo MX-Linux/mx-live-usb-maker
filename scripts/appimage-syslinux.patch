@@ -1,0 +1,33 @@
+--- live-usb-maker
++++ live-usb-maker
+@@ -2794,12 +2794,6 @@
+     esac
+
+-    local dir file d
+-    for dir in /usr/share/syslinux /usr/lib/syslinux/mbr; do
+-        test -e $dir/$fname || continue
+-        file=$dir/$fname
+-        break
+-    done
+-
+-    [ "$file" ] || fatal "Could not find file %s" "$fname"
++    local file="$MY_DIR/../syslinux/$fname"
++    [ -f "$file" ] || fatal "Could not find file %s" "$fname"
+     case $fname in
+         altmbr.bin) printf '\2' | cat "$file" - \
+@@ -2929,14 +2923,5 @@
+ update_syslinux() {
+     local to_dir=$1  xfer_files=$2  rm_files=$3
+-    local fname=gfxboot.c32  file  pre  post
+-    for pre in /usr/share/syslinux /usr/lib/syslinux; do
+-        for post in "/" /modules/bios/; do
+-            test -e $pre$post$fname || continue
+-            file=$pre$post$fname
+-            break
+-        done
+-    done
+-    [ "$file" ] || fatal "Could not find file %s" "$fname"
+-    local from_dir=$(dirname $file)
++    local fname from_dir="$MY_DIR/../syslinux"
+
+     if test -e $to_dir/ldlinux.sys && which chattr &>/dev/null; then

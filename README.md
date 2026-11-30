@@ -14,7 +14,7 @@ GitHub Actions builds the x86-64 AppImage from each non-Arch release tag and att
 On x86-64 MX Linux or Debian, install the build dependencies once.
 
 ```sh
-sudo apt install build-essential cmake ninja-build dpkg-dev curl file qt6-base-dev \
+sudo apt install build-essential cmake ninja-build dpkg-dev curl file extlinux syslinux-common qt6-base-dev \
     qt6-tools-dev qt6-tools-dev-tools qt6-svg-plugins qt6-translations-l10n qt6-wayland
 ```
 
@@ -26,4 +26,4 @@ Run the builder as your normal user.
 
 The script writes `build-appimage/mx-live-usb-maker-<version>-x86_64.AppImage` using the version from `debian/changelog`. Each build checks the signed MX 25 (`trixie/main`) package index for the latest `live-usb-maker` and `cli-shell-utils` and verifies their SHA-256 hashes. After a successful build, run `./make-appimage.sh --offline` to reuse the index, packages, and tools cached in `build-appimage/tools/`. For distribution, build on the oldest supported system so the required glibc and libstdc++ versions are available on your targets.
 
-Run the AppImage as your desktop user. It includes the MX/antiX `live-usb-maker` backend, its `cli-shell-utils` library and helpers, Qt, translations, and offline help. The host supplies Bash, `pkexec` with a running polkit authentication agent, and the disk tools used by the selected mode. These include `xorriso` for ISO detection, `parted` and `fdisk` for partitioning, filesystem utilities such as `mkfs.vfat` and `mkfs.ext4`, and `extlinux` and the Syslinux boot files for BIOS boot. Encryption also uses `cryptsetup` and `dmsetup`. If FUSE is unavailable, launch the image with `--appimage-extract-and-run`.
+Run the AppImage as your desktop user. It includes the MX/antiX `live-usb-maker` backend, its `cli-shell-utils` library and helpers, the extlinux installer and matching Syslinux BIOS boot files, Qt, translations, and offline help. The host supplies Bash, `pkexec` with a running polkit authentication agent, and the disk tools used by the selected mode. These include `xorriso` for ISO detection, `parted` and `fdisk` for partitioning, and filesystem utilities such as `mkfs.vfat` and `mkfs.ext4`. Encryption also uses `cryptsetup` and `dmsetup`. If FUSE is unavailable, launch the image with `--appimage-extract-and-run`.
