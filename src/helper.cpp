@@ -23,6 +23,7 @@
 
 #include <QCoreApplication>
 #include <QEventLoop>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QProcess>
@@ -80,7 +81,7 @@ void printError(const QString &message)
     return {};
 }
 
-[[nodiscard]] ProcessResult runProcess(const QString &program, const QStringList &args, const QString &inputFile)
+[[nodiscard]] ProcessResult runProcess(const QString &program, const QStringList &args, const QByteArray &input)
 {
     ProcessResult result;
     QProcess process;
@@ -99,14 +100,16 @@ void printError(const QString &message)
                          loop.quit();
                      });
 
-    if (!inputFile.isEmpty()) {
-        process.setStandardInputFile(inputFile);
-    }
-    process.start(program, args, QIODevice::ReadOnly);
+    process.start(program, args, input.isNull() ? QIODevice::ReadOnly : QIODevice::ReadWrite);
     if (!process.waitForStarted()) {
         printError(QString("Failed to start %1").arg(program));
         result.exitCode = 127;
         return result;
+    }
+    if (!input.isNull()) {
+        // Feed stdin through a pipe; written out while the event loop runs.
+        process.write(input);
+        process.closeWriteChannel();
     }
 
     result.started = true;
@@ -138,12 +141,18 @@ void printError(const QString &message)
     }
 
     QStringList commandArgs = args.mid(1);
-    QString inputFile;
+    QByteArray input;
 #ifdef APPIMAGE_BUILD
     bool elevate = getuid() != 0;
     if (command == QLatin1String("live-usb-maker")) {
-        // Open the payload before pkexec. Root cannot normally traverse the user's FUSE mount.
-        inputFile = QCoreApplication::applicationDirPath() + "/backend.tar.gz";
+        // Read the payload as the user and pass it to the root script through a pipe (stdin):
+        // root cannot read the user's FUSE mount, not even through a file descriptor the user opened.
+        QFile payload(QCoreApplication::applicationDirPath() + "/backend.tar.gz");
+        if (!payload.open(QIODevice::ReadOnly)) {
+            printError(QString("Cannot read %1").arg(payload.fileName()));
+            return 1;
+        }
+        input = payload.readAll();
         if (commandArgs == QStringList {QStringLiteral("--help")}) {
             elevate = false;
         }
@@ -154,7 +163,7 @@ if [ "$(id -u)" = 0 ]; then base=/var/cache; fi
 work=$(mktemp -d "$base/mx-live-usb-maker.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 1' HUP INT TERM
-cat > "$work/backend.tar.gz"
+cat > "$work/backend.tar.gz"  # stdin = backend.tar.gz, piped in by the helper
 (cd "$work" && echo '%1  backend.tar.gz' | sha256sum --check --quiet)
 tar -xzf "$work/backend.tar.gz" --no-same-owner -C "$work"
 /bin/bash "$work/bin/live-usb-maker" "$@"
@@ -166,7 +175,7 @@ tar -xzf "$work/backend.tar.gz" --no-same-owner -C "$work"
         resolvedBinary = QStringLiteral("/usr/bin/pkexec");
     }
 #endif
-    const ProcessResult result = runProcess(resolvedBinary, commandArgs, inputFile);
+    const ProcessResult result = runProcess(resolvedBinary, commandArgs, input);
     if (!result.started) {
         return result.exitCode;
     }
