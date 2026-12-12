@@ -104,10 +104,12 @@ cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL
 cmake --build "$build" --parallel
 DESTDIR="$appdir" cmake --install "$build"
 
+install -m755 /usr/bin/xorriso "$appdir/usr/bin/"
+
 share=$appdir/usr/share
 mkdir -p "$share/doc"
 cp -R "$packages/usr/share/doc/"{live-usb-maker,cli-shell-utils} "$share/doc/"
-for package in extlinux syslinux-common; do
+for package in extlinux syslinux-common xorriso; do
     install -Dm644 "/usr/share/doc/$package/copyright" "$share/doc/$package/copyright"
 done
 if ! "$appdir/usr/libexec/$app/helper" exec live-usb-maker --help > "$work/backend-help" ||

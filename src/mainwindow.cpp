@@ -953,7 +953,12 @@ void MainWindow::radioNormal_clicked()
 bool MainWindow::isantiX_mx_family(const QString &selected)
 {
     Cmd process;
-    const bool completed = process.proc(QStringLiteral("xorriso"),
+#ifdef APPIMAGE_BUILD
+    const QString xorriso = QCoreApplication::applicationDirPath() + "/xorriso";
+#else
+    const QString xorriso = QStringLiteral("xorriso");
+#endif
+    const bool completed = process.proc(xorriso,
                                         {"-indev", selected, "-find", "/antiX", "-name", "linuxfs", "-prune"},
                                         nullptr, nullptr, Cmd::QuietMode::Yes);
     const QString output = QString::fromUtf8(process.readAllStandardOutput());
@@ -962,22 +967,26 @@ bool MainWindow::isantiX_mx_family(const QString &selected)
 
 void MainWindow::pushLumLogFile_clicked()
 {
-    QFileInfo lum(LUM);
-    QString logFileName = lum.baseName() + ".log";
-    QString logFilePath = "/var/log/" + logFileName;
-    QString tempLogFilePath = "/tmp/" + logFileName;
-    qDebug() << "lumlog" << tempLogFilePath;
-
-    if (!QFileInfo::exists(logFilePath)) {
+    const QString title = QFileInfo(LUM).baseName();
+    QFile log("/var/log/" + title + ".log");
+    if (!log.open(QIODevice::ReadOnly | QIODevice::Text)) {
         QMessageBox::information(this, QApplication::applicationName(),
-                                 tr("Could not find a log file at: ") + logFilePath);
+                                 tr("Could not find a log file at: ") + log.fileName());
         return;
     }
 
-    // Generate temporary log file by reversing the log file until the delimiter, then reversing it back
-    QString cmdStr = QString("tac %1 | sed '/^={60}=$/q' | tac > %2").arg(logFilePath, tempLogFilePath);
-    Cmd().run(cmdStr);
-    displayDoc(tempLogFilePath, lum.baseName());
+    // Session headers use a line of equals signs whose length varies by backend version.
+    const QRegularExpression separator(QStringLiteral("^={60,}$"));
+    QTextStream stream(&log);
+    QString session;
+    QString line;
+    while (stream.readLineInto(&line)) {
+        if (separator.match(line).hasMatch()) {
+            session.clear();
+        }
+        session += line + '\n';
+    }
+    displayPlainText(session, title);
 }
 
 void MainWindow::spinBoxSize_valueChanged(int arg1)

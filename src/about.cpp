@@ -78,23 +78,18 @@ void showHtmlDoc(const QString &path, const QString &title, bool largeWindow)
     dialog.exec();
 }
 
-void showPlainTextDoc(const QString &path, const QString &title, bool largeWindow)
+} // namespace
+
+void displayPlainText(const QString &contents, const QString &title, bool largeWindow)
 {
     QDialog dialog;
     auto *text = new QTextEdit(&dialog);
     text->setReadOnly(true);
     setupDocDialog(dialog, text, title, largeWindow);
 
-    QFile file(path);
-    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        text->setPlainText(QString::fromUtf8(file.readAll()));
-    } else {
-        text->setPlainText(QObject::tr("Could not load %1").arg(path));
-    }
-
+    text->setPlainText(contents);
     dialog.exec();
 }
-} // namespace
 
 void displayDoc(const QString &path, const QString &title, bool largeWindow)
 {
@@ -103,7 +98,11 @@ void displayDoc(const QString &path, const QString &title, bool largeWindow)
         return;
     }
 
-    showPlainTextDoc(path, title, largeWindow);
+    QFile file(path);
+    const QString contents = file.open(QIODevice::ReadOnly | QIODevice::Text)
+        ? QString::fromUtf8(file.readAll())
+        : QObject::tr("Could not load %1").arg(path);
+    displayPlainText(contents, title, largeWindow);
 }
 
 void displayHelpDoc(const QString &path, const QString &title)
