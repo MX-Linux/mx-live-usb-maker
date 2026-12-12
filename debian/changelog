@@ -1,3 +1,13 @@
+mx-live-usb-maker (26.12) mx; urgency=medium
+
+  * Show why USB creation failed in the error dialog and session log.
+  * Stop before writing the image in dd mode if the USB drive could not
+    be prepared.
+  * Allow full-featured USB creation with the AppImage on systems without
+    Syslinux installed.
+
+ -- Adrian <adrian@mxlinux.org>  Sat, 12 Dec 2026 08:18:51 -0500
+
 mx-live-usb-maker (26.11.2) mx; urgency=medium
 
   * Include the BIOS bootloader in the AppImage so full-featured USB creation
