@@ -14,6 +14,7 @@ public:
     };
 
     static QString elevationTool();
+    [[nodiscard]] QString startError() const { return launchError; }
 
     [[nodiscard]] QString getOut(const QString &cmd, QuietMode quiet = QuietMode::No);
     [[nodiscard]] QString getOutAsRoot(const QString &programPath, const QStringList &args = {},
@@ -31,6 +32,7 @@ private:
     bool helperProc(const QString &programPath, const QStringList &args = {}, QString *output = nullptr,
                     const QByteArray *input = nullptr, QuietMode quiet = QuietMode::No);
 
+    QString launchError;
     QString elevationCommand;
     QString helperPath;
 };

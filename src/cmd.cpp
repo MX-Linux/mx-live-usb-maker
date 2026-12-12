@@ -46,7 +46,9 @@ QString Cmd::getOutAsRoot(const QString &programPath, const QStringList &args, Q
 bool Cmd::proc(const QString &programPath, const QStringList &args, QString *output, const QByteArray *input,
                QuietMode quiet)
 {
+    launchError.clear();
     if (state() != QProcess::NotRunning) {
+        launchError = tr("Another process is already running.");
         qDebug() << "Process already running:" << this->program() << arguments();
         return false;
     }
@@ -57,12 +59,30 @@ bool Cmd::proc(const QString &programPath, const QStringList &args, QString *out
     QEventLoop loop;
     connect(this, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), &loop, &QEventLoop::quit);
 
+    // FailedToStart does not emit finished().
+    connect(this, &QProcess::errorOccurred, &loop, [&loop](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            loop.quit();
+        }
+    });
+
     start(programPath, args);
     if (input && !input->isEmpty()) {
         write(*input);
     }
     closeWriteChannel();
-    loop.exec();
+    if (state() != QProcess::NotRunning) {
+        loop.exec();
+    }
+    // Application shutdown can end the nested event loop before the child exits.
+    if (state() != QProcess::NotRunning) {
+        return false;
+    }
+    if (error() == QProcess::FailedToStart) {
+        launchError = programPath + ": " + errorString();
+        qWarning().noquote() << launchError;
+        return false;
+    }
 
     if (output) {
         *output = QString::fromUtf8(readAllStandardOutput()) + QString::fromUtf8(readAllStandardError());
@@ -88,7 +108,8 @@ bool Cmd::helperProc(const QString &programPath, const QStringList &args, QStrin
     }
 
     if (elevationCommand.isEmpty()) {
-        qWarning() << "No elevation helper available";
+        launchError = tr("No elevation helper available.");
+        qWarning().noquote() << launchError;
         return false;
     }
 

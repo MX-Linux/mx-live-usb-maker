@@ -46,6 +46,7 @@ MainWindow::MainWindow(const QStringList &args, QDialog *parent)
 {
     ui->setupUi(this);
     setGeneralConnections();
+    connect(&timer, &QTimer::timeout, this, &MainWindow::updateBar);
 
     // Setup options
     QSettings settings("/etc/mx-live-usb-maker/mx-live-usb-maker.conf", QSettings::NativeFormat);
@@ -174,7 +175,7 @@ void MainWindow::makeUsb(const QStringList &options)
         sourceSize = cmd.getOut(QString("du -m --summarize %1 2>/dev/null | cut -f1").arg(path), Cmd::QuietMode::Yes);
     }
 
-    if (!checkDestSize()) {
+    if (!checkDestSize() || shuttingDown) {
         showErrorAndReset();
         return;
     }
@@ -198,28 +199,42 @@ void MainWindow::makeUsb(const QStringList &options)
         ui->progBar->setMaximum(static_cast<int>(isoSectors + start_io));
     }
 
+    if (shuttingDown) {
+        return;
+    }
     QStringList liveUsbArgs {"gui"};
     liveUsbArgs += options;
     liveUsbArgs << "-C" << "off" << "--from=" + source << "-t" << "/dev/" + device;
+    connect(&cmd, &Cmd::readyReadStandardOutput, this, &MainWindow::updateOutput);
     if (ui->radioDd->isChecked()) {
         const QStringList partitionClearArgs {"gui", "partition-clear", "-NC", "off", "--target", device};
-        connect(&cmd, &Cmd::readyReadStandardOutput, this, &MainWindow::updateOutput);
-        qDebug() << cmd.getOutAsRoot(LUM, partitionClearArgs, Cmd::QuietMode::Yes);
+        if (!cmd.procAsRoot(LUM, partitionClearArgs, nullptr, nullptr, Cmd::QuietMode::Yes)) {
+            cmdDone(false, QStringLiteral("live-usb-maker partition-clear"));
+            return;
+        }
+        if (shuttingDown) {
+            return;
+        }
         ui->outputBox->insertPlainText(tr("Writing %1 using 'dd' command to /dev/%2,\n\n"
                                           "Please wait until the process is completed")
                                            .arg(source, device));
-        setConnections();
-        cmd.procAsRoot(QStringLiteral("dd"), {"bs=1M", "if=" + source, "of=/dev/" + device}, nullptr, nullptr,
-                       Cmd::QuietMode::Yes);
+        timer.start(1s);
+        const bool success = cmd.procAsRoot(QStringLiteral("dd"), {"bs=1M", "if=" + source, "of=/dev/" + device},
+                                            nullptr, nullptr, Cmd::QuietMode::Yes);
+        cmdDone(success, QStringLiteral("dd"));
         return;
     }
-    setConnections();
-    cmd.procAsRoot(LUM, liveUsbArgs, nullptr, nullptr, Cmd::QuietMode::Yes);
+    timer.start(1s);
+    const bool success = cmd.procAsRoot(LUM, liveUsbArgs, nullptr, nullptr, Cmd::QuietMode::Yes);
+    cmdDone(success, QFileInfo(LUM).fileName());
 }
 
 void MainWindow::setup()
 {
-    connect(QApplication::instance(), &QApplication::aboutToQuit, this, &MainWindow::cleanup);
+    connect(QApplication::instance(), &QApplication::aboutToQuit, this, [this] {
+        shuttingDown = true;
+        cleanup();
+    });
     setWindowTitle(tr("MX Live Usb Maker"));
 
     QFont font("monospace");
@@ -585,27 +600,54 @@ QStringList MainWindow::removeUnsuitable(const QStringList &devices)
     return suitableDevices;
 }
 
-void MainWindow::cmdDone()
+void MainWindow::cmdDone(bool success, const QString &command)
 {
     timer.stop();
-    ui->progBar->setValue(ui->progBar->maximum());
+    disconnect(&cmd, &Cmd::readyReadStandardOutput, this, &MainWindow::updateOutput);
+    if (shuttingDown) {
+        return; // aboutToQuit handles cleanup of an interrupted write.
+    }
     setCursor(Qt::ArrowCursor);
     ui->pushBack->show();
-    if ((cmd.exitCode() == 0 && cmd.exitStatus() == QProcess::NormalExit) || ui->checkPretend->isChecked()) {
+    if (success) {
+        ui->progBar->setValue(ui->progBar->maximum());
         QMessageBox::information(this, tr("Success"), tr("LiveUSB creation successful!"));
-    } else {
-        cleanup();
-        QMessageBox::critical(this, tr("Failure"), tr("Error encountered in the LiveUSB creation process"));
+        return;
     }
-    cmd.disconnect();
-}
 
-void MainWindow::setConnections()
-{
-    timer.start(1s);
-    connect(&cmd, &Cmd::readyReadStandardOutput, this, &MainWindow::updateOutput);
-    connect(&timer, &QTimer::timeout, this, &MainWindow::updateBar);
-    connect(&cmd, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, &MainWindow::cmdDone);
+    QString status;
+    QString details;
+    if (!cmd.startError().isEmpty()) {
+        status = command + ": " + cmd.startError();
+    } else {
+        status = cmd.exitStatus() == QProcess::CrashExit
+            ? command + ": " + cmd.errorString()
+            : tr("%1 exited with code %2.").arg(command).arg(cmd.exitCode());
+        details = QString::fromUtf8(cmd.readAllStandardError()).trimmed();
+        if (details.isEmpty() && command != QStringLiteral("dd")) {
+            details = ui->outputBox->toPlainText().trimmed().section('\n', -10);
+        }
+        // Strip terminal titles and ANSI formatting before displaying backend text.
+        details.remove(QRegularExpression(QStringLiteral(R"(\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~])")));
+        details = details.trimmed();
+    }
+    qWarning().noquote() << status;
+    if (!details.isEmpty()) {
+        qWarning().noquote() << details;
+    }
+    if (cmd.startError().isEmpty()) {
+        cleanup();
+    }
+
+    QMessageBox error(QMessageBox::Critical, tr("Failure"), tr("Error encountered in the LiveUSB creation process"),
+                      QMessageBox::Ok, this);
+    error.setTextFormat(Qt::PlainText);
+    error.setInformativeText(status);
+    if (!details.isEmpty()) {
+        error.setInformativeText(status + "\n" + details.section('\n', -3).right(500));
+        error.setDetailedText(details);
+    }
+    error.exec();
 }
 
 // Set proper default mode based on iso contents

@@ -49,8 +49,6 @@ public slots:
 private slots:
     static bool isantiX_mx_family(const QString &selected);
     void cleanup();
-    void cmdDone();
-    void setConnections();
     void setDefaultMode(const QString &isoName);
     void updateBar();
     void updateOutput();
@@ -78,6 +76,7 @@ private:
     QString LUM;
     QString device;
     QTimer timer;
+    bool shuttingDown {};
     bool advancedOptions {};
     int defaultHeight {};
     int height {};
@@ -100,7 +99,7 @@ private:
     [[nodiscard]] static bool isToRam();
     [[nodiscard]] static bool isUsbOrRemovable(const QString &device);
     void makeUsb(const QStringList &options);
-    void progress();
+    void cmdDone(bool success, const QString &command);
     void setGeneralConnections();
     void setSourceFile(const QString &fileName);
     void setup();
