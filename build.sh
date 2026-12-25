@@ -209,6 +209,7 @@ fi
 
 [[ -f CMakeLists.txt ]] || die "no CMakeLists.txt in $root"
 [[ $mode != build-only || $clean == false ]] || die "--clean conflicts with --build-only"
+[[ $mode != make-clean || $clean == false ]] || die "--clean conflicts with make-clean"
 [[ $mode != clean-only || $tests == false ]] || die "--clean-only cannot run tests"
 if [[ $clean == true ]]; then cleanup; fi
 [[ $mode != clean-only ]] || exit 0
